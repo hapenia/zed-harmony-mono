@@ -36,7 +36,7 @@
 | `THIRD_PARTY_NOTICES.md` | 两个源字体的许可声明 |
 | `licenses/` | Lilex(OFL 1.1)、HarmonyOS Sans 许可证全文 |
 
-**字体文件不在本仓库**,请在 [Releases](https://github.com/hapenia/zed-harmony-mono/releases) 下载:
+**字体文件不在本仓库 git 跟踪**(体积大,经 GitHub Releases 分发),请在 [Releases](https://github.com/hapenia/zed-harmony-mono/releases) 下载 v1.0.1 或更新版本:
 
 - `ZedHarmonyMono-Regular.ttf` — 常规(英文 Lilex Regular + 中文 VF wght 320)
 - `ZedHarmonyMono-Bold.ttf` — 粗体(英文 Lilex Bold + 中文 HarmonyOS Bold)
@@ -65,25 +65,29 @@ fc-cache -f
 python3 -m fontTools.varLib.instancer HarmonyOS_Sans_SC.ttf wght=320 \
     --output HarmonyOS_Sans_SC_w320.ttf
 
-# 2) 合并
+# 2) 合并(—— v1.0.1 起,VF 实例需加 --compat-fill 补齐缺失的 CJK 兼容字)
 python3 scripts/merge_zed_harmony.py fonts/Lilex-Regular.ttf \
-    HarmonyOS_Sans_SC_w320.ttf --out ZedHarmonyMono-Regular.ttf --scale 1.10
+    HarmonyOS_Sans_SC_w320.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Regular.ttf \
+    --out ZedHarmonyMono-Regular.ttf --scale 1.10
 python3 scripts/merge_zed_harmony.py fonts/Lilex-Bold.ttf \
     fonts/HarmonyOS_Sans_SC_Bold.ttf --out ZedHarmonyMono-Bold.ttf \
     --weight-name Bold --weight-class 700 --scale 1.10
 
 # 3) 斜体(中文为合成斜体,错切角度自动取自 Lilex Italic 的 post.italicAngle)
 python3 scripts/merge_zed_harmony.py fonts/Lilex-Italic.ttf \
-    fonts/HarmonyOS_Sans_SC_w320.ttf --out ZedHarmonyMono-Italic.ttf \
+    HarmonyOS_Sans_SC_w320.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Regular.ttf \
+    --out ZedHarmonyMono-Italic.ttf \
     --scale 1.10 --italic --weight-name Italic --weight-class 400
 python3 scripts/merge_zed_harmony.py fonts/Lilex-BoldItalic.ttf \
-    fonts/HarmonyOS_Sans_SC_w800.ttf --out ZedHarmonyMono-BoldItalic.ttf \
+    HarmonyOS_Sans_SC_w800.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Bold.ttf \
+    --out ZedHarmonyMono-BoldItalic.ttf \
     --scale 1.10 --italic --weight-name "Bold Italic" --weight-class 700
 ```
 
 ### 参数
 
 - `--scale <float>`:手动指定中文等比缩放(默认自动,水平/垂直独立)
+- `--compat-fill <ttf>`:从同族静态字重补齐 CJK 源(VF 实例)缺失的码位。HarmonyOS Sans SC **VF 裁剪了 CJK 兼容表意文字区(U+F900-U+FAFF)**,不补齐会导致 fontconfig 判定该面“不支持中文”并在排序中被其他字重抢占;脚本同时自动补拼音声调符 U+02C7/U+02C9 以维持 `zh-cn` 判定
 - `--han-height-ratio <float>`:汉字 ink 高度相对大写高度的比例,默认 **1.20**
 - `--han-gap <float>`:中文相邻字形间的视觉间距(units),默认 **320**(与英文 25% 比例一致;越大中文越疏、越小越密)
 - 脚本自动测量英文单元宽与 cap height,中文宽度 = 2 × 单元宽;水平方向独立缩放以匹配英文视觉间距
@@ -93,7 +97,7 @@ python3 scripts/merge_zed_harmony.py fonts/Lilex-BoldItalic.ttf \
 - 英文单元宽 600(cap height 698),中文目标宽 1200(2 × 600)
 - 中文以统一字面框锚点**等比缩放 1.10**,保留源字体设计位置,垂直对齐大写字母中线
 - 全角开闭括号(`()【】《》` 等)按内侧间距定位:开括号贴右、闭括号贴左,内侧留白固定 120 units
-- 斜体:中文为合成斜体,错切系数自动取自 Lilex Italic 的 `post.italicAngle`(-9.48°,k≈0.167),与英文斜体角度一致;错切后按字形实际轮廓重新居中(lsb = 600 − 半宽),保证渲染中心精确对齐格子中心
+- 斜体:中文为合成斜体,错切系数自动取自 Lilex Italic 的 `post.italicAngle`(-9.48°,k≈0.167),与英文斜体角度一致;斜切围绕**字面框锚点**进行(与非斜体相同),保留源字体逐字设计位置与字距,不做 ink 轮廓重居中
 - 半角弯引号 `“”`(U+201C/201D)沿用英文原字形(半角),与 Zed 默认字体行为一致
 
 ## 来源说明

@@ -46,6 +46,13 @@ OPEN_BRACKETS = {
     0xFF08, 0x3010, 0x300A, 0x300C, 0x300E, 0xFF3B, 0xFF5B, 0x3008,
     0x3014, 0x3016, 0x3018, 0x301A, 0xFF62, 0x2329, 0x300A, 0xFE59,
 }
+# Mandarin pinyin tone marks. fontconfig's zh_cn.orth starts with these two
+# codepoints (CARON U+02C7, MACRON U+02C9): without both, fontconfig refuses
+# to tag the font as zh-cn (it may still tag zh-tw via the compatibility
+# ideographs), which ranks the face below any weight that covers them.
+PINYIN_TONES = (0x02C7, 0x02C9)
+
+
 # Full-width closing brackets: inner whitespace is on the left side.
 CLOSE_BRACKETS = {
     0xFF09, 0x3011, 0x300B, 0x300D, 0x300F, 0xFF3D, 0xFF5D, 0x3009,
@@ -133,6 +140,45 @@ def copy_glyph_tree(src_font, dst_font, src_names, mapping):
     return dst_glyf, dst_hmtx
 
 
+def fill_compat_codepoints(harmony_font, fill_path):
+    """Copy CJK codepoints missing from the CJK source (harmony_font) from a
+    static weight of the same family.
+
+    VF builds (and their instancer output) often drop the CJK Compatibility
+    Ideographs block (U+F900-U+FAFF). fontconfig uses those codepoints when
+    deciding whether a font supports Chinese, so a weight missing them is
+    ranked below one that has them — a subtle bug where every plain-text
+    request matches the Bold face. Filling them from any static weight of
+    the same family fixes the ranking without affecting design (the copied
+    glyphs go through the same scale/centre transform as all other CJK).
+    """
+    fill = TTFont(fill_path)
+    harm_cmap = harmony_font.getBestCmap()
+    fill_cmap = fill.getBestCmap()
+    missing = sorted(cp for cp in fill_cmap
+                     if cp not in harm_cmap and in_cjk(cp))
+    if not missing:
+        print(f"--compat-fill: nothing to fill")
+        return
+    print(f"--compat-fill: filling {len(missing)} codepoints from {fill_path}")
+    names = [fill_cmap[cp] for cp in missing]
+    deps = collect_dependencies(fill["glyf"], names)
+    mapping = make_rename_map(harmony_font["glyf"], deps)
+    copy_glyph_tree(fill, harmony_font, deps, mapping)
+    # VF instances carry a vmtx table; getGlyphSet() reads vertical metrics
+    # from it, so copied glyphs must have entries there too.
+    if "vmtx" in harmony_font and "vmtx" in fill:
+        for src_name in deps:
+            dst_name = mapping[src_name]
+            if dst_name not in harmony_font["vmtx"].metrics:
+                harmony_font["vmtx"].metrics[dst_name] = fill["vmtx"].metrics[src_name]
+    for table in harmony_font["cmap"].tables:
+        if table.format in (4, 12):
+            for cp in missing:
+                table.cmap[cp] = mapping[fill_cmap[cp]]
+    print(f"--compat-fill: added {len(missing)} codepoints")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("zed", help="Zed Mono .ttf")
@@ -152,6 +198,13 @@ def main():
                     help="explicit skew factor (x offset per y unit); "
                          "default derived from post.italicAngle of the Latin font")
     ap.add_argument("--out", default="ZedHarmonyMono-Regular.ttf")
+    ap.add_argument("--compat-fill", metavar="TTF", default=None,
+                    help="static font of the same family to fill CJK "
+                         "codepoints missing from the CJK source. VF "
+                         "instances often drop the CJK Compatibility "
+                         "Ideographs block (U+F900-U+FAFF), which makes "
+                         "fontconfig treat the font as not supporting "
+                         "Chinese and rank it below any weight that does")
     ap.add_argument("--weight-name", default="Regular",
                     help="subfamily name, e.g. Regular / Bold")
     ap.add_argument("--weight-class", type=int, default=400)
@@ -159,6 +212,8 @@ def main():
 
     fz = TTFont(args.zed)
     fh = TTFont(args.harmony)
+    if args.compat_fill:
+        fill_compat_codepoints(fh, args.compat_fill)
     harm_cmap = fh.getBestCmap()
     # drop vertical metrics if present (horizontal-only merged font)
     for tag in ("vmtx", "vhea"):
@@ -203,7 +258,8 @@ def main():
           f" -> auto scale={auto_scale:.3f}")
 
     # ---- select codepoints to copy ------------------------------------
-    to_add = [cp for cp in harm_cmap if cp not in zed_cmap and in_cjk(cp)]
+    to_add = [cp for cp in harm_cmap if cp not in zed_cmap
+              and (in_cjk(cp) or cp in PINYIN_TONES)]
     # Always include U+3000 (ideographic space) even if zed lacks it.
     to_add = sorted(set(to_add))
     print(f"codepoints to add: {len(to_add)}")
@@ -260,32 +316,41 @@ def main():
             continue
         xmin, ymin, xmax, ymax = b
         cx0, cy0 = (xmin + xmax) / 2.0, (ymin + ymax) / 2.0
-        if cp in OPEN_BRACKETS or cp in CLOSE_BRACKETS:
+        # Per-glyph defaults; the pinyin branch overrides width/transform.
+        scx, scy, dx, dy, w = scale_x, scale_y, 0.0, 0.0, han_width
+        if cp in PINYIN_TONES:
+            # Pinyin tone marks: copy as-is (no scale/centre), keep the
+            # narrow Latin advance so they behave like diacritics.
+            scx, scy, dx, dy, w = 1.0, 1.0, 0.0, 0.0, unit
+            recentre = False
+        elif cp in OPEN_BRACKETS or cp in CLOSE_BRACKETS:
             # Brackets hug their inner side (opening right, closing left).
             if k:
                 if cp in OPEN_BRACKETS:
-                    gx = (han_width - INNER_GAP - xmax * scale_x
+                    dx = (han_width - INNER_GAP - xmax * scale_x
                           - k * (ymax * scale_y + ty))
                 else:
-                    gx = (INNER_GAP - xmin * scale_x
+                    dx = (INNER_GAP - xmin * scale_x
                           - k * (ymin * scale_y + ty))
             else:
                 if cp in OPEN_BRACKETS:
-                    gx = han_width - INNER_GAP - xmax * scale_x
+                    dx = han_width - INNER_GAP - xmax * scale_x
                 else:
-                    gx = INNER_GAP - xmin * scale_x
+                    dx = INNER_GAP - xmin * scale_x
             recentre = False
-        elif k and is_han_text(cp) and cp != 0x535C:
-            # Italic ideographs: skew then re-centre so the rendered centre
-            # stays at the cell centre (600). 卜 keeps its source position.
-            gx = (han_width / 2.0 - cx0 * scale_x
-                  - k * (cy0 * scale_y + ty))
-            recentre = True
+        elif k and is_han_text(cp):
+            # Italic ideographs: skew around the SAME shared em-box anchor
+            # as the non-italic path (dx = tx). We must NOT re-centre by the
+            # glyph's ink AABB — the source font's per-glyph design position
+            # (and therefore the designer's inter-glyph spacing) is baked
+            # into the em-box offsets, and re-centring erases it.
+            dx = tx
+            recentre = False
         else:
             # Ideographs (non-italic) and CJK punctuation/symbols keep their
             # source design position (em-box anchor), so punctuation stays
             # off-centre in its cell as designed (，。、！？ etc.).
-            gx = tx
+            dx = tx
             recentre = False
         pen = TTGlyphPen(dst_set)
         if k:
@@ -293,10 +358,10 @@ def main():
             #   x' = xx*x + yx*y + dx ;  y' = xy*x + yy*y + dy
             # So the y-skew (top leans right: x depends on y) goes into the
             # `yx` field; putting it in `xy` would shear along x instead.
-            xform = Transform(scale_x, 0, k * scale_y, scale_y,
-                              gx + k * ty, ty)
+            xform = Transform(scx, 0, k * scy, scy,
+                              dx + k * dy, dy)
         else:
-            xform = Transform(scale_x, 0, 0, scale_y, gx, ty)
+            xform = Transform(scx, 0, 0, scy, dx, dy)
         dst_set[src_name].draw(TransformPen(RenamePen(pen, mapping), xform))
         new_g = pen.glyph()
         dst_glyf.glyphs[dst_name] = new_g
@@ -311,8 +376,8 @@ def main():
         elif not new_g.isComposite() and hasattr(new_g, "coordinates") and len(new_g.coordinates):
             new_lsb = round(min(p[0] for p in new_g.coordinates))
         else:
-            new_lsb = round(xmin * scale_x + k * (ymin * scale_y + ty) + gx)
-        dst_hmtx[dst_name] = (han_width, new_lsb)
+            new_lsb = round(xmin * scx + k * (ymin * scy + dy) + dx)
+        dst_hmtx[dst_name] = (w, new_lsb)
         transformed += 1
     print(f"transformed glyphs: {transformed}")
 
