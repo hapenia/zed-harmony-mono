@@ -191,6 +191,9 @@ def main():
     ap.add_argument("--han-gap", type=float, default=320,
                     help="target visual gap between CJK glyphs in units "
                          "(default 320 = same ratio as Latin inter-letter gap)")
+    ap.add_argument("--ty-adjust", type=float, default=0.0,
+                    help="extra vertical offset (font units) applied to all CJK "
+                         "glyphs; positive moves them down (default 0)")
     ap.add_argument("--italic", action="store_true",
                     help="synthesize CJK italic (skew matching the Latin "
                          "font's italic angle)")
@@ -304,8 +307,9 @@ def main():
     anchor_x = 500.0
     anchor_y = avg_cy0
     tx = han_width / 2.0 - anchor_x * scale_x
-    ty = center_y - anchor_y * scale_y
-    print(f"anchor=({anchor_x:.0f},{anchor_y:.0f}) tx={tx:.1f} ty={ty:.1f}")
+    ty = center_y - anchor_y * scale_y + args.ty_adjust
+    print(f"anchor=({anchor_x:.0f},{anchor_y:.0f}) tx={tx:.1f} ty={ty:.1f} "
+          f"(ty_adjust={args.ty_adjust:+.1f})")
     transformed = 0
     for cp in to_add:
         src_name = harm_cmap[cp]

@@ -90,7 +90,18 @@ python3 scripts/merge_zed_harmony.py fonts/Lilex-BoldItalic.ttf \
 - `--compat-fill <ttf>`:从同族静态字重补齐 CJK 源(VF 实例)缺失的码位。HarmonyOS Sans SC **VF 裁剪了 CJK 兼容表意文字区(U+F900-U+FAFF)**,不补齐会导致 fontconfig 判定该面“不支持中文”并在排序中被其他字重抢占;脚本同时自动补拼音声调符 U+02C7/U+02C9 以维持 `zh-cn` 判定
 - `--han-height-ratio <float>`:汉字 ink 高度相对大写高度的比例,默认 **1.20**
 - `--han-gap <float>`:中文相邻字形间的视觉间距(units),默认 **320**(与英文 25% 比例一致;越大中文越疏、越小越密)
+- `--ty-adjust <float>`:中文字形整体垂直偏移(font units,正值下移),默认 0
 - 脚本自动测量英文单元宽与 cap height,中文宽度 = 2 × 单元宽;水平方向独立缩放以匹配英文视觉间距
+
+### 交互式调节中文垂直位置
+
+中文字面框相对英文偏上/偏下时,用内置工具交互式确定 `--ty-adjust` 值:
+
+```bash
+python3 scripts/adjust_ty_tool.py
+```
+
+窗口内拖动滑块实时预览(参考线:蓝=英文基线、绿=cap 顶、红=中文字面框顶/底),点"确定此偏移"后按提示把 `--ty-adjust <值>` 加进重新生成命令。
 
 ## 设计说明
 
