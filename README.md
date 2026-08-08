@@ -103,6 +103,16 @@ python3 scripts/adjust_ty_tool.py
 
 窗口内拖动滑块实时预览(参考线:蓝=英文基线、绿=cap 顶、红=中文字面框顶/底),点"确定此偏移"后按提示把 `--ty-adjust <值>` 加进重新生成命令。
 
+### 二分查找中文字重
+
+中文与英文字重不协调时,用二分工具快速收敛到合适的 HarmonyOS VF wght:
+
+```bash
+python3 scripts/weight_tuner.py
+```
+
+英文固定为 Lilex Regular 作参考,中文用当前候选 wght 渲染;点"太细了/太粗了",工具自动折半区间,收敛后点"确定",按提示实例化对应 wght 并重跑合并脚本。
+
 ## 设计说明
 
 - 英文单元宽 600(cap height 698),中文目标宽 1200(2 × 600)
