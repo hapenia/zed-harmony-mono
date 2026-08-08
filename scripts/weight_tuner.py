@@ -38,6 +38,10 @@ SAMPLE_LINES = [
     "const 数据 = new Map(); // 注释",
 ]
 
+# render the same sample lines at several sizes simultaneously, so the
+# weight match can be judged across sizes
+PREVIEW_SIZES = [32, 48, 64, 96]
+
 # initial bisection range (HarmonyOS VF wght axis is 40..900)
 LO = 300
 HI = 460
@@ -144,34 +148,43 @@ class WeightTuner(QMainWindow):
 
     def _update(self):
         cur = self.current
-        size = self.size
-        scale = size / 1000.0
-        line_h = int(size * 1.45)
-        W = 1200
-        H = line_h * len(SAMPLE_LINES) + 30
-        img = Image.new("RGB", (W, H), "white")
-        d = ImageDraw.Draw(img)
-        lat_font = ImageFont.truetype(LATIN_FONT, size)
-        cjk_font = ImageFont.truetype(self._get_cjk_font(cur), size)
-
         lat_tt = TTFont(LATIN_FONT)
         lat_cmap = lat_tt.getBestCmap()
         lat_hmtx = lat_tt["hmtx"]
+        cjk_path = self._get_cjk_font(cur)
 
-        for li, text in enumerate(SAMPLE_LINES):
-            y = 10 + li * line_h
-            x = 20
-            for ch in text:
-                cp = ord(ch)
-                lg = lat_cmap.get(cp)
-                if lg is not None and lat_hmtx[lg][0] == 600:
-                    d.text((x, y), ch, font=lat_font, fill="black")
-                    x += 600 * scale
-                else:
-                    d.text((x, y), ch, font=cjk_font, fill="black")
-                    x += 1200 * scale
-            base = y + lat_font.getmetrics()[0]
-            d.line([(20, base), (W - 20, base)], fill=(59, 130, 246), width=2)
+        # layout: for each preview size, render all sample lines
+        blocks = []
+        for size in PREVIEW_SIZES:
+            line_h = int(size * 1.55)
+            lat_font = ImageFont.truetype(LATIN_FONT, size)
+            cjk_font = ImageFont.truetype(cjk_path, size)
+            blocks.append((size, line_h, lat_font, cjk_font))
+
+        W = 1250
+        H = sum(bh * len(SAMPLE_LINES) for _, bh, _, _ in blocks) + 20
+        img = Image.new("RGB", (W, H), "white")
+        d = ImageDraw.Draw(img)
+
+        y = 10
+        for size, line_h, lat_font, cjk_font in blocks:
+            scale = size / 1000.0
+            label_font = ImageFont.truetype(LATIN_FONT, 22)
+            for li, text in enumerate(SAMPLE_LINES):
+                yy = y + li * line_h
+                if li == 0:
+                    d.text((8, yy), f"{size}px", font=label_font, fill=(100, 116, 139))
+                x = 90
+                for ch in text:
+                    cp = ord(ch)
+                    lg = lat_cmap.get(cp)
+                    if lg is not None and lat_hmtx[lg][0] == 600:
+                        d.text((x, yy), ch, font=lat_font, fill="black")
+                        x += 600 * scale
+                    else:
+                        d.text((x, yy), ch, font=cjk_font, fill="black")
+                        x += 1200 * scale
+            y += line_h * len(SAMPLE_LINES)
 
         data = img.tobytes("raw", "RGB")
         qimg = QImage(data, img.width, img.height, img.width * 3, QImage.Format_RGB888)
@@ -181,9 +194,9 @@ class WeightTuner(QMainWindow):
 
         self.info.setText(
             f"候选 wght = {cur}   区间 [{self.lo}, {self.hi}]   "
-            f"跨度 {self.hi - self.lo}"
+            f"跨度 {self.hi - self.lo}   (字号 {PREVIEW_SIZES})"
         )
-        self.size_label.setText(f"{size}px")
+        self.size_label.setText("")
 
     def _is_cjk_cp(self, cp):
         return (0x3000 <= cp <= 0x303F or 0x4E00 <= cp <= 0x9FFF
