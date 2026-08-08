@@ -158,7 +158,7 @@ class WeightTuner(QMainWindow):
     def _get_cjk_font(self, wght):
         if wght not in self.cache:
             font = TTFont(io.BytesIO(self.small_vf_bytes))
-            instantiateVariableFont(font, {"wght": wght})
+            font = instantiateVariableFont(font, {"wght": wght})
             buf = io.BytesIO()
             font.save(buf)
             self.cache[wght] = buf.getvalue()
