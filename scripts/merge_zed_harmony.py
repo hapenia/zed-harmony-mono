@@ -55,14 +55,15 @@ CLOSE_BRACKETS = {
 # Gap (in font units) between a bracket and the glyph it encloses.
 INNER_GAP = 120.0
 
-# Glyphs whose design centre in the source font deviates strongly from the
-# em-box centre (e.g. 卜 U+535C: centre 643/1000). Centring these by outline
-# makes them look off-balance; restore their source design position.
-SPECIAL_CENTER_SHIFT = {0x535C: (643.0 - 500.0)}  # shift per scale unit
-
 
 def in_cjk(cp: int) -> bool:
     return any(a <= cp <= b for a, b in CJK_RANGES)
+
+
+def is_han_text(cp: int) -> bool:
+    """True for CJK ideograph blocks (characters, not punctuation/symbols)."""
+    return (0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF
+            or 0xF900 <= cp <= 0xFAFF or 0x20000 <= cp <= 0x2FA1F)
 
 
 class RenamePen:
@@ -259,27 +260,33 @@ def main():
             continue
         xmin, ymin, xmax, ymax = b
         cx0, cy0 = (xmin + xmax) / 2.0, (ymin + ymax) / 2.0
-        if k:
-            # Italic: after skewing, re-centre the glyph's ink centre on the
-            # cell centre (otherwise the skew drifts glyphs right and makes
-            # inter-glyph gaps uneven). Brackets keep their inner-hugging
-            # placement, offset by the skew so the inner edge stays fixed.
-            if cp in OPEN_BRACKETS:
-                gx = (han_width - INNER_GAP - xmax * scale_x
-                      - k * (ymax * scale_y + ty))
-            elif cp in CLOSE_BRACKETS:
-                gx = (INNER_GAP - xmin * scale_x
-                      - k * (ymin * scale_y + ty))
+        if cp in OPEN_BRACKETS or cp in CLOSE_BRACKETS:
+            # Brackets hug their inner side (opening right, closing left).
+            if k:
+                if cp in OPEN_BRACKETS:
+                    gx = (han_width - INNER_GAP - xmax * scale_x
+                          - k * (ymax * scale_y + ty))
+                else:
+                    gx = (INNER_GAP - xmin * scale_x
+                          - k * (ymin * scale_y + ty))
             else:
-                gx = (han_width / 2.0 - cx0 * scale_x
-                      - k * (cy0 * scale_y + ty))
+                if cp in OPEN_BRACKETS:
+                    gx = han_width - INNER_GAP - xmax * scale_x
+                else:
+                    gx = INNER_GAP - xmin * scale_x
+            recentre = False
+        elif k and is_han_text(cp) and cp != 0x535C:
+            # Italic ideographs: skew then re-centre so the rendered centre
+            # stays at the cell centre (600). 卜 keeps its source position.
+            gx = (han_width / 2.0 - cx0 * scale_x
+                  - k * (cy0 * scale_y + ty))
+            recentre = True
         else:
-            if cp in OPEN_BRACKETS:
-                gx = han_width - INNER_GAP - xmax * scale_x
-            elif cp in CLOSE_BRACKETS:
-                gx = INNER_GAP - xmin * scale_x
-            else:
-                gx = tx
+            # Ideographs (non-italic) and CJK punctuation/symbols keep their
+            # source design position (em-box anchor), so punctuation stays
+            # off-centre in its cell as designed (，。、！？ etc.).
+            gx = tx
+            recentre = False
         pen = TTGlyphPen(dst_set)
         if k:
             # fontTools Transform.transformPoint computes
@@ -293,18 +300,18 @@ def main():
         dst_set[src_name].draw(TransformPen(RenamePen(pen, mapping), xform))
         new_g = pen.glyph()
         dst_glyf.glyphs[dst_name] = new_g
-        # Rendered position = outline + (lsb - outline_xMin). To centre the
-        # glyph in the cell, set lsb = han_width/2 - half_outline_width.
-        if not new_g.isComposite() and hasattr(new_g, "coordinates") and len(new_g.coordinates):
+        # lsb: for re-centred glyphs (italic ideographs) centre the rendered
+        # outline in the cell; otherwise lsb = the pen-output outline's true
+        # xMin so the rendered position equals the outline position (no
+        # drift) — keeping off-centre punctuation, brackets and 卜 put.
+        if recentre and not new_g.isComposite() and hasattr(new_g, "coordinates") and len(new_g.coordinates):
             xs = [p[0] for p in new_g.coordinates]
             lo, hi = min(xs), max(xs)
-            shift = SPECIAL_CENTER_SHIFT.get(cp, 0.0) * scale_x
-            new_lsb = round(han_width / 2.0 + shift - (hi - lo) / 2.0)
+            new_lsb = round(han_width / 2.0 - (hi - lo) / 2.0)
+        elif not new_g.isComposite() and hasattr(new_g, "coordinates") and len(new_g.coordinates):
+            new_lsb = round(min(p[0] for p in new_g.coordinates))
         else:
-            xlo = xmin * scale_x + k * (ymin * scale_y + ty) + gx
-            xhi = xmax * scale_x + k * (ymax * scale_y + ty) + gx
-            shift = SPECIAL_CENTER_SHIFT.get(cp, 0.0) * scale_x
-            new_lsb = round(han_width / 2.0 + shift - (xhi - xlo) / 2.0)
+            new_lsb = round(xmin * scale_x + k * (ymin * scale_y + ty) + gx)
         dst_hmtx[dst_name] = (han_width, new_lsb)
         transformed += 1
     print(f"transformed glyphs: {transformed}")
