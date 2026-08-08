@@ -38,9 +38,9 @@
 
 **字体文件不在本仓库 git 跟踪**(体积大,经 GitHub Releases 分发),请在 [Releases](https://github.com/hapenia/zed-harmony-mono/releases) 下载 v1.0.1 或更新版本:
 
-- `ZedHarmonyMono-Regular.ttf` — 常规(英文 Lilex Regular + 中文 VF wght 320)
+- `ZedHarmonyMono-Regular.ttf` — 常规(英文 Lilex Regular + 中文 VF wght 370)
 - `ZedHarmonyMono-Bold.ttf` — 粗体(英文 Lilex Bold + 中文 HarmonyOS Bold)
-- `ZedHarmonyMono-Italic.ttf` — 斜体(英文 Lilex Italic + 中文 VF wght 320 合成斜体)
+- `ZedHarmonyMono-Italic.ttf` — 斜体(英文 Lilex Italic + 中文 VF wght 370 合成斜体)
 - `ZedHarmonyMono-BoldItalic.ttf` — 粗斜体(英文 Lilex BoldItalic + 中文 VF wght 800 合成斜体)
 
 Release 附件同时包含字体许可文件(LICENSE-OFL / THIRD_PARTY_NOTICES / 源字体许可)。
@@ -62,12 +62,12 @@ fc-cache -f
 
 ```bash
 # 1) 从 VF 提取固定字重(需先安装 fonttools)
-python3 -m fontTools.varLib.instancer HarmonyOS_Sans_SC.ttf wght=320 \
-    --output HarmonyOS_Sans_SC_w320.ttf
+python3 -m fontTools.varLib.instancer HarmonyOS_Sans_SC.ttf wght=370 \
+    --output HarmonyOS_Sans_SC_w370.ttf
 
 # 2) 合并(—— v1.0.1 起,VF 实例需加 --compat-fill 补齐缺失的 CJK 兼容字)
 python3 scripts/merge_zed_harmony.py fonts/Lilex-Regular.ttf \
-    HarmonyOS_Sans_SC_w320.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Regular.ttf \
+    HarmonyOS_Sans_SC_w370.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Regular.ttf \
     --out ZedHarmonyMono-Regular.ttf --scale 1.10
 python3 scripts/merge_zed_harmony.py fonts/Lilex-Bold.ttf \
     fonts/HarmonyOS_Sans_SC_Bold.ttf --out ZedHarmonyMono-Bold.ttf \
@@ -75,7 +75,7 @@ python3 scripts/merge_zed_harmony.py fonts/Lilex-Bold.ttf \
 
 # 3) 斜体(中文为合成斜体,错切角度自动取自 Lilex Italic 的 post.italicAngle)
 python3 scripts/merge_zed_harmony.py fonts/Lilex-Italic.ttf \
-    HarmonyOS_Sans_SC_w320.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Regular.ttf \
+    HarmonyOS_Sans_SC_w370.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Regular.ttf \
     --out ZedHarmonyMono-Italic.ttf \
     --scale 1.10 --italic --weight-name Italic --weight-class 400
 python3 scripts/merge_zed_harmony.py fonts/Lilex-BoldItalic.ttf \

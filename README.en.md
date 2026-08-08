@@ -46,7 +46,7 @@ as its built-in `.ZedMono`) and **CJK from HarmonyOS Sans SC**, with a strict
 **Font files are not tracked in this repository** (too large; distributed via GitHub Releases) — download v1.0.1 or newer from the
 [Releases](https://github.com/hapenia/zed-harmony-mono/releases) page:
 
-- `ZedHarmonyMono-Regular.ttf` — Regular (Lilex Regular + CJK VF wght 320)
+- `ZedHarmonyMono-Regular.ttf` — Regular (Lilex Regular + CJK VF wght 370)
 - `ZedHarmonyMono-Bold.ttf` — Bold (Lilex Bold + HarmonyOS Bold)
 - `ZedHarmonyMono-Italic.ttf` — Italic (Lilex Italic + synthesized CJK italic)
 - `ZedHarmonyMono-BoldItalic.ttf` — Bold Italic (Lilex BoldItalic + CJK VF wght 800)
@@ -74,13 +74,13 @@ Sans SC **VF 2.0**, instanced to **wght 320** via
 
 ```bash
 # 1) Instance a fixed weight from the VF (requires fonttools)
-python3 -m fontTools.varLib.instancer HarmonyOS_Sans_SC.ttf wght=320 \
-    --output HarmonyOS_Sans_SC_w320.ttf
+python3 -m fontTools.varLib.instancer HarmonyOS_Sans_SC.ttf wght=370 \
+    --output HarmonyOS_Sans_SC_w370.ttf
 
 # 2) Merge (since v1.0.1, VF instances need --compat-fill to backfill
 #    the CJK compatibility codepoints the VF drops)
 python3 scripts/merge_zed_harmony.py fonts/Lilex-Regular.ttf \
-    HarmonyOS_Sans_SC_w320.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Regular.ttf \
+    HarmonyOS_Sans_SC_w370.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Regular.ttf \
     --out ZedHarmonyMono-Regular.ttf --scale 1.10
 python3 scripts/merge_zed_harmony.py fonts/Lilex-Bold.ttf \
     fonts/HarmonyOS_Sans_SC_Bold.ttf --out ZedHarmonyMono-Bold.ttf \
@@ -89,7 +89,7 @@ python3 scripts/merge_zed_harmony.py fonts/Lilex-Bold.ttf \
 # 3) Italic (CJK italic is synthesized; skew auto-derived from Lilex Italic's
 #    post.italicAngle)
 python3 scripts/merge_zed_harmony.py fonts/Lilex-Italic.ttf \
-    HarmonyOS_Sans_SC_w320.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Regular.ttf \
+    HarmonyOS_Sans_SC_w370.ttf --compat-fill fonts/HarmonyOS_Sans_SC_Regular.ttf \
     --out ZedHarmonyMono-Italic.ttf \
     --scale 1.10 --italic --weight-name Italic --weight-class 400
 python3 scripts/merge_zed_harmony.py fonts/Lilex-BoldItalic.ttf \
