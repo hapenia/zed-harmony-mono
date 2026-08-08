@@ -13,6 +13,7 @@ Usage:
 """
 
 import argparse
+import io
 import os
 import sys
 import tempfile
@@ -42,6 +43,9 @@ SAMPLE_LINES = [
 # weight match can be judged across sizes
 PREVIEW_SIZES = [32, 48, 64, 96]
 
+# characters needed for the preview (used to subset the VF once at startup)
+SUBSET_TEXT = "".join(SAMPLE_LINES) + "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+-*/=()[]{};:'\",.<>?!@#$%^&_~\\/|"
+
 # initial bisection range (HarmonyOS VF wght axis is 40..900)
 LO = 300
 HI = 460
@@ -56,11 +60,25 @@ class WeightTuner(QMainWindow):
         self.vf_path = vf_path
         self.size = size
         self.lo, self.hi = LO, HI
-        self.cache = {}          # wght -> temp ttf path
-        self._tmpdir = tempfile.mkdtemp(prefix="zhm_wt_")
+        self.cache = {}          # wght -> bytes of instanced subset font
+        self.small_vf_bytes = self._subset_vf()
         self.setWindowTitle("Zed Harmony Mono — 中文字重二分查找")
         self._build_ui()
         self._update()
+
+    def _subset_vf(self):
+        """Once at startup: subset the VF to the preview characters,
+        keeping the wght axis, so instancing later is near-instant."""
+        from fontTools.subset import Options, Subsetter
+        font = TTFont(self.vf_path)
+        opts = Options()
+        opts.ignore_missing_glyphs = True
+        sub = Subsetter(opts)
+        sub.populate(text=SUBSET_TEXT)
+        sub.subset(font)
+        buf = io.BytesIO()
+        font.save(buf)
+        return buf.getvalue()
 
     # ---- UI -----------------------------------------------------------
     def _build_ui(self):
@@ -139,11 +157,11 @@ class WeightTuner(QMainWindow):
     # ---- rendering ------------------------------------------------------
     def _get_cjk_font(self, wght):
         if wght not in self.cache:
-            path = os.path.join(self._tmpdir, f"w{wght}.ttf")
-            font = TTFont(self.vf_path)
+            font = TTFont(io.BytesIO(self.small_vf_bytes))
             instantiateVariableFont(font, {"wght": wght})
-            font.save(path)
-            self.cache[wght] = path
+            buf = io.BytesIO()
+            font.save(buf)
+            self.cache[wght] = buf.getvalue()
         return self.cache[wght]
 
     def _update(self):
@@ -151,14 +169,14 @@ class WeightTuner(QMainWindow):
         lat_tt = TTFont(LATIN_FONT)
         lat_cmap = lat_tt.getBestCmap()
         lat_hmtx = lat_tt["hmtx"]
-        cjk_path = self._get_cjk_font(cur)
 
         # layout: for each preview size, render all sample lines
         blocks = []
+        cjk_bytes = self._get_cjk_font(cur)
         for size in PREVIEW_SIZES:
             line_h = int(size * 1.55)
             lat_font = ImageFont.truetype(LATIN_FONT, size)
-            cjk_font = ImageFont.truetype(cjk_path, size)
+            cjk_font = ImageFont.truetype(io.BytesIO(cjk_bytes), size)
             blocks.append((size, line_h, lat_font, cjk_font))
 
         W = 1250
